@@ -1,11 +1,17 @@
 import { useEffect } from 'react';
-import { Redirect, useLocalSearchParams, useNavigation } from 'expo-router';
+import {
+  Redirect,
+  router,
+  useLocalSearchParams,
+  useNavigation,
+} from 'expo-router';
 import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
   View,
   ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 
 import ProductImages from '@/presentation/products/components/ProductImages';
@@ -14,21 +20,35 @@ import ThemedButton from '@/presentation/theme/components/ThemedButton';
 import ThemeButtonGroup from '@/presentation/theme/components/ThemedButtonGroup';
 import ThemedTextInput from '@/presentation/theme/components/ThemedTextInput';
 import { ThemedView } from '@/presentation/theme/components/ThemedView';
-import { Ionicons } from '@expo/vector-icons';
 import { Formik } from 'formik';
 import { Size } from '@/core/products/interfaces/product.interface';
+import MenuIconButton from '@/presentation/theme/components/MenuIconButton';
+import { useCameraStore } from '@/presentation/store/useCameraStore';
 
 const ProductScreen = () => {
+  const { selectedImages, clearImages } = useCameraStore();
+
   const { id } = useLocalSearchParams();
   const navigation = useNavigation();
 
   const { productQuery, productMutation } = useProduct(`${id}`);
 
   useEffect(() => {
+    return () => {
+      clearImages();
+    };
+  }, []);
+
+  useEffect(() => {
     //TODO:colocar el nombre del producto
 
     navigation.setOptions({
-      headerRight: () => <Ionicons name="camera-outline" size={25} />,
+      headerRight: () => (
+        <MenuIconButton
+          onPress={() => router.push('/camera')}
+          icon="camera-outline"
+        />
+      ),
     });
   }, []);
 
@@ -58,29 +78,51 @@ const ProductScreen = () => {
   const product = productQuery.data!;
 
   return (
-    <Formik 
-    initialValues={product}
-    onSubmit={productMutation.mutate}>
-      {
-        ({values, handleSubmit, handleChange, setFieldValue}) => (
-          <KeyboardAvoidingView
+    <Formik
+      initialValues={product}
+      onSubmit={(productLike) =>
+        productMutation.mutate({
+          ...productLike,
+          images: [...productLike.images, ...selectedImages],
+        })
+      }
+    >
+      {({ values, handleSubmit, handleChange, setFieldValue }) => (
+        <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          >
-          <ScrollView>
-            <ProductImages images={values.images} />
-    
+        >
+          <ScrollView refreshControl={
+            <RefreshControl refreshing={productQuery.isFetching}
+            onRefresh={ async () => {
+              await productQuery.refetch()
+            }} 
+            />
+          }>
+            <ProductImages images={[...product.images, ...selectedImages]} />
+
             <ThemedView style={{ marginHorizontal: 10, marginTop: 20 }}>
-              <ThemedTextInput placeholder="Titulo" style={{ marginVertical: 5 }} value={values.title} onChangeText={handleChange('title')} />
-              <ThemedTextInput placeholder="Slug" style={{ marginVertical: 5 }} value={values.slug} onChangeText={handleChange('slug')}/>
+              <ThemedTextInput
+                placeholder="Titulo"
+                style={{ marginVertical: 5 }}
+                value={values.title}
+                onChangeText={handleChange('title')}
+              />
+              <ThemedTextInput
+                placeholder="Slug"
+                style={{ marginVertical: 5 }}
+                value={values.slug}
+                onChangeText={handleChange('slug')}
+              />
               <ThemedTextInput
                 placeholder="Descripcion"
                 style={{ marginVertical: 5 }}
                 multiline
                 numberOfLines={5}
-                value={values.description} onChangeText={handleChange('description')}
+                value={values.description}
+                onChangeText={handleChange('description')}
               />
             </ThemedView>
-    
+
             <ThemedView
               style={{
                 marginHorizontal: 10,
@@ -89,10 +131,20 @@ const ProductScreen = () => {
                 gap: 10,
               }}
             >
-              <ThemedTextInput placeholder="Precio" style={{ flex: 1 }} value={values.price.toString()} onChangeText={handleChange('price')}/>
-              <ThemedTextInput placeholder="Inventario" style={{ flex: 1 }} value={values.stock.toString()} onChangeText={handleChange('stock')} />
+              <ThemedTextInput
+                placeholder="Precio"
+                style={{ flex: 1 }}
+                value={values.price.toString()}
+                onChangeText={handleChange('price')}
+              />
+              <ThemedTextInput
+                placeholder="Inventario"
+                style={{ flex: 1 }}
+                value={values.stock.toString()}
+                onChangeText={handleChange('stock')}
+              />
             </ThemedView>
-    
+
             <ThemedView
               style={{
                 marginHorizontal: 10,
@@ -102,19 +154,22 @@ const ProductScreen = () => {
                 options={['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL']}
                 selectedOptions={values.sizes}
                 onSelect={(selectSize) => {
+                  const newSizes = values.sizes.includes(selectSize as Size)
+                    ? values.sizes.filter((s) => s !== selectSize)
+                    : [...values.sizes, selectSize];
 
-                  const newSizes =  values.sizes.includes(selectSize as Size) ? values.sizes.filter (s => s !== selectSize) : [...values.sizes, selectSize]
-                  
-                  setFieldValue('sizes',newSizes);
-              }}
+                  setFieldValue('sizes', newSizes);
+                }}
               />
               <ThemeButtonGroup
                 options={['kid', 'men', 'women', 'unisex']}
                 selectedOptions={[values.gender]}
-                onSelect={(selectedOption) => setFieldValue('gender', selectedOption)}
+                onSelect={(selectedOption) =>
+                  setFieldValue('gender', selectedOption)
+                }
               />
             </ThemedView>
-    
+
             <View
               style={{
                 marginHorizontal: 10,
@@ -122,18 +177,13 @@ const ProductScreen = () => {
                 marginTop: 20,
               }}
             >
-              <ThemedButton
-                onPress={() => handleSubmit()}
-                icon="save-outline"
-              >
+              <ThemedButton onPress={() => handleSubmit()} icon="save-outline">
                 Guardar
               </ThemedButton>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
-        )
-      }
-  
+      )}
     </Formik>
   );
 };

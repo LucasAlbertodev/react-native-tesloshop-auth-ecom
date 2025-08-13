@@ -1,12 +1,19 @@
-import { Alert } from 'react-native';
-import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-
-import { getProductsById } from '@/core/products/actions/get-product-by-id.action';
-import { Product } from '@/core/products/interfaces/product.interface';
-import { updateCreateProduct } from '@/core/products/actions/create-update-product.action';
 import { useRef } from 'react';
+import { Alert } from 'react-native';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+
+import { useCameraStore } from '@/presentation/store/useCameraStore';
+import { getProductsById } from '@/core/products/actions/get-product-by-id.action';
+import { updateCreateProduct } from '@/core/products/actions/create-update-product.action';
+import { Product } from '@/core/products/interfaces/product.interface';
 
 export const useProduct = (productId: string) => {
+  const { clearImages } = useCameraStore();
+
   const queryClient = useQueryClient();
   const productIdRef = useRef(productId);
 
@@ -18,23 +25,24 @@ export const useProduct = (productId: string) => {
 
   //mutation
   const productMutation = useMutation({
-    mutationFn: async (data: Product) => updateCreateProduct({
-      ...data,
-      id: productIdRef.current
-    }),
+    mutationFn: async (data: Product) =>
+      updateCreateProduct({
+        ...data,
+        id: productIdRef.current,
+      }),
 
     onSuccess(data: Product) {
       productIdRef.current = data.id;
-      
-      queryClient.invalidateQueries({
-        queryKey:['products', 'infinite']
-      })
-      queryClient.invalidateQueries({
-        queryKey:['products', data.id]
-      })
 
+      clearImages();
 
-      
+      queryClient.invalidateQueries({
+        queryKey: ['products', 'infinite'],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ['products', data.id],
+      });
+
       Alert.alert('Producto guardado', `${data.title} se guardo correctamente`);
     },
   });
